@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+scripts/selftest-out/
+*.log
+*.bak
+
+# settings of AI apps for this folder on one PC: they hold that PC's paths
+.mcp.json
+.codex/
+.claude/
