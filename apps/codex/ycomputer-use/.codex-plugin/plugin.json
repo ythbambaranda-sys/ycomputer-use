@@ -1,0 +1,31 @@
+{
+  "name": "ycomputer-use",
+  "version": "0.1.0",
+  "description": "Lets ChatGPT and Codex use this Windows PC live: see the screen, click and type in any app, and watch along.",
+  "author": {
+    "name": "ythbambaranda-sys",
+    "url": "https://github.com/ythbambaranda-sys"
+  },
+  "homepage": "https://github.com/ythbambaranda-sys/ycomputer-use",
+  "repository": "https://github.com/ythbambaranda-sys/ycomputer-use",
+  "license": "MIT",
+  "keywords": ["computer-use", "windows", "desktop", "automation", "screen"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Ycomputer use",
+    "shortDescription": "Use this PC live",
+    "longDescription": "Lets the AI use this Windows PC live: it sees the screen, clicks and types in any app, and can watch along while you play or edit. It only works on the virtual desktop the app is on and never touches your other ones. Ctrl+Alt+Esc pauses it at any time.",
+    "developerName": "ythbambaranda-sys",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://github.com/ythbambaranda-sys/ycomputer-use",
+    "defaultPrompt": [
+      "Open Windows settings and show me the display page",
+      "Watch my screen and tell me what you notice"
+    ],
+    "brandColor": "#F97316",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  }
+}

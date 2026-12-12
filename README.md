@@ -143,7 +143,8 @@ Open the AI app **on the virtual desktop you want the AI to control**, then:
 | **Claude Code** in a terminal | Type `@` and pick **Ycomputer use (agent)**: it does that task and reports back. Or start with `claude --agent "Ycomputer use"`, and the whole session works with it. |
 | **Antigravity** | Type `@ycom` and pick **Ycomputer use**, or type `/ycomputer-use`. |
 | **Gemini CLI** | Type `@ycom` and pick `ycomputer-use:ycomputer://desktop`. |
-| **Codex, ChatGPT** and others | Just ask: "use Ycomputer use to ...". |
+| **Codex** in the ChatGPT app | Type `@` in a new chat and pick **Ycomputer use** under Plugins. |
+| **Codex in a terminal, ChatGPT on the web** and others | Just ask: "use Ycomputer use to ...". |
 
 ## Connect your AI
 
@@ -206,18 +207,40 @@ Antigravity reads both only when it starts. Quit it completely (close its window
 then shows under **MCP Servers**. Antigravity asks before every tool call. For the read-only tools (`status`,
 `list_windows`, `get_ui`, `find`, `read_text`), "Yes, and always allow in this conversation" saves a lot of clicks.
 
-### Codex CLI / Codex app (OpenAI)
+### Codex, also in the ChatGPT app (OpenAI)
+
+The script adds a plugin, which brings the tool with it. By hand:
+
+1. Copy the folder [`apps/codex/ycomputer-use`](apps/codex/ycomputer-use) to `%USERPROFILE%\.codex\plugins`. In the
+   copy's `.mcp.json`, put the command above in place of `{{COMMAND}}`, with every `\` doubled.
+2. Put it on your personal plugin list, `%USERPROFILE%\.agents\plugins\marketplace.json`:
+   ```json
+   {
+     "name": "personal",
+     "interface": { "displayName": "Personal" },
+     "plugins": [
+       {
+         "name": "ycomputer-use",
+         "source": { "source": "local", "path": "./.codex/plugins/ycomputer-use" },
+         "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+         "category": "Productivity"
+       }
+     ]
+   }
+   ```
+3. Install it. Without the `codex` command, open **Plugins** in the ChatGPT app, look for your personal plugins and press
+   **+** at **Ycomputer use** instead.
+   ```powershell
+   codex plugin add ycomputer-use@personal
+   ```
+
+Then close the ChatGPT app completely and open it again. `codex plugin remove ycomputer-use@personal` takes it out again.
+
+The Codex extension for VS Code has no plugins. There, add just the tool, and allow long waits with `tool_timeout_sec = 600`
+under `[mcp_servers.ycomputer-use]` in `%USERPROFILE%\.codex\config.toml`:
 
 ```powershell
 codex mcp add ycomputer-use -- C:\ycomputer-use\.venv\Scripts\ycomputer-use.exe
-```
-
-Then in `%USERPROFILE%\.codex\config.toml`, allow long waits:
-
-```toml
-[mcp_servers.ycomputer-use]
-command = 'C:\ycomputer-use\.venv\Scripts\ycomputer-use.exe'
-tool_timeout_sec = 600
 ```
 
 ### ChatGPT (developer mode)
@@ -360,7 +383,7 @@ handshake), `server.py` (transports, HTTP via the MCP SDK), `engine.py` (tool be
 `viewer.py` (live viewer), `overlay.py` (on-screen glow and
 captions), `watch.py` (the `watch` tool), `recorder.py` (looks at the screen 30 times a second while watching),
 `footage.py` (finds the video and its exact frame, its cuts and fades, and picks the storyboard), `sound.py` (loudness,
-hits and tempo). `apps/` holds what makes it come up on `@` in Claude Code and Antigravity, and `scripts/install.ps1` puts
+hits and tempo). `apps/` holds what makes it come up on `@` in Claude Code, Antigravity and Codex, and `scripts/install.ps1` puts
 it in place.
 
 ## License

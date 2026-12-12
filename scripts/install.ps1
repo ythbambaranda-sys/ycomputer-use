@@ -7,7 +7,7 @@
 
   Claude Code   an agent: type @ in a new session and pick "Ycomputer use". The tool only runs where you pick it.
   Antigravity   the tool, and a plugin that comes up when you type @ and the first letters of its name
-  Codex         the tool
+  Codex         a plugin: type @ in a new chat in the ChatGPT app and pick "Ycomputer use"
   Gemini CLI    the tool; its entry comes up when you type @
 
 .EXAMPLE
@@ -35,22 +35,49 @@ if (-not (Test-Path -LiteralPath $exe)) {
     if (-not (Test-Path -LiteralPath $exe)) { throw "Could not find $exe after 'uv sync'." }
 }
 
+function Write-Text([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))
+}
+
 function Save-Text([string]$Path, [string]$Text) {
     $dir = Split-Path $Path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force $dir -ErrorAction Stop | Out-Null }
     if (Test-Path -LiteralPath $Path) { Copy-Item -LiteralPath $Path "$Path.bak" -Force -ErrorAction Stop }
-    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))
+    Write-Text $Path $Text
+}
+
+function Read-Json([string]$Path) {
+    # .NET reads these files as UTF-8; Get-Content in Windows PowerShell would garble accented letters.
+    $raw = if (Test-Path -LiteralPath $Path) { [System.IO.File]::ReadAllText($Path) } else { "" }
+    if ($raw.Trim()) { $raw | ConvertFrom-Json -ErrorAction Stop } else { [pscustomobject]@{} }
 }
 
 function Add-Server([string]$Path, $Entry) {
-    # .NET reads these files as UTF-8; Get-Content in Windows PowerShell would garble accented letters.
-    $raw = if (Test-Path -LiteralPath $Path) { [System.IO.File]::ReadAllText($Path) } else { "" }
-    $json = if ($raw.Trim()) { $raw | ConvertFrom-Json -ErrorAction Stop } else { [pscustomobject]@{} }
+    $json = Read-Json $Path
     if (-not $json.PSObject.Properties["mcpServers"]) {
         $json | Add-Member -NotePropertyName mcpServers -NotePropertyValue ([pscustomobject]@{})
     }
     $json.mcpServers | Add-Member -NotePropertyName $name -NotePropertyValue $Entry -Force
     Save-Text $Path ($json | ConvertTo-Json -Depth 32)
+}
+
+function Add-Plugin([string]$Path) {
+    # Puts the plugin on your personal Codex list, next to what is on it, and returns the name of that list.
+    $json = Read-Json $Path
+    if (-not $json.PSObject.Properties["name"]) {
+        $json | Add-Member -NotePropertyName name -NotePropertyValue "personal"
+        $json | Add-Member -NotePropertyName interface -NotePropertyValue ([pscustomobject]@{ displayName = "Personal" }) -Force
+    }
+    $entry = [pscustomobject]@{
+        name     = $name
+        source   = [pscustomobject]@{ source = "local"; path = "./.codex/plugins/$name" }
+        policy   = [pscustomobject]@{ installation = "AVAILABLE"; authentication = "ON_INSTALL" }
+        category = "Productivity"
+    }
+    $others = @($json.plugins | Where-Object { $_ -and $_.name -ne $name })
+    $json | Add-Member -NotePropertyName plugins -NotePropertyValue @($others + $entry) -Force
+    Save-Text $Path ($json | ConvertTo-Json -Depth 32)
+    $json.name
 }
 
 function Show-ByHand([string]$Path, $Problem) {
@@ -77,31 +104,33 @@ if ($Antigravity -or (-not $asked -and (Test-Path -LiteralPath $agHome))) {
     Write-Host "Antigravity: close it completely and open it again, then type @ycom in a message."
 } elseif (-not $asked) { Write-Host "Antigravity: not found, skipped." }
 
-# ---------------------------------------------------------------- Codex
-if ($Codex -or (-not $asked -and (Get-Command codex -ErrorAction SilentlyContinue))) {
-    if (Get-Command codex -ErrorAction SilentlyContinue) {
-        $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }
+# ---------------------------------------------------------------- Codex, also in the ChatGPT app
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }
+if ($Codex -or (-not $asked -and (Test-Path -LiteralPath $codexHome))) {
+    $base = if ($env:HOME) { $env:HOME } else { $env:USERPROFILE }  # where Codex looks for your plugin list
+    $plugins = Join-Path $base ".codex\plugins"
+    New-Item -ItemType Directory -Force $plugins | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root "apps\codex\$name") $plugins -Recurse -Force
+    $servers = Join-Path $plugins "$name\.mcp.json"
+    Write-Text $servers ([System.IO.File]::ReadAllText($servers).Replace("{{COMMAND}}", $exe.Replace("\", "\\")))
+
+    $list = Join-Path $base ".agents\plugins\marketplace.json"
+    $market = ""
+    try { $market = Add-Plugin $list } catch {
+        Write-Host "Could not change $list ($($_.Exception.Message)). Add the plugin there yourself, as the README shows."
+    }
+    $installed = $false
+    if ($market -and (Get-Command codex -ErrorAction SilentlyContinue)) {
         $cfg = Join-Path $codexHome "config.toml"
         if (Test-Path -LiteralPath $cfg) { Copy-Item -LiteralPath $cfg "$cfg.bak" -Force }
-        try { codex mcp remove $name *> $null } catch { }
-        codex mcp add $name -- $exe
-        if (Test-Path -LiteralPath $cfg) {
-            $lines = [System.Collections.Generic.List[string]][System.IO.File]::ReadAllLines($cfg)
-            $header = $lines.FindIndex({ param($l) $l.Trim() -in @("[mcp_servers.$name]", "[mcp_servers.`"$name`"]") })
-            if ($header -ge 0) {
-                $end = $lines.Count
-                for ($i = $header + 1; $i -lt $lines.Count; $i++) { if ($lines[$i].TrimStart().StartsWith("[")) { $end = $i; break } }
-                $has = $false
-                for ($i = $header + 1; $i -lt $end; $i++) { if ($lines[$i] -match '^\s*tool_timeout_sec\s*=') { $has = $true } }
-                if (-not $has) {
-                    $lines.Insert($header + 1, "tool_timeout_sec = 600")  # so long waits don't time out
-                    [System.IO.File]::WriteAllText($cfg, (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false))
-                }
-            }
-        }
-        Write-Host "Codex: added. Start a new session and ask for Ycomputer use."
-    } else {
-        Write-Host "Codex CLI not found. Run later:  codex mcp add $name -- `"$exe`""
+        codex plugin add "$name@$market" | Out-Null
+        $installed = $LASTEXITCODE -eq 0
+    }
+    if ($installed) {
+        Write-Host "Codex: close the ChatGPT app completely and open it again, then type @ in a new chat and pick 'Ycomputer use'."
+    } elseif ($market) {
+        Write-Host "Codex: close the ChatGPT app completely and open it again. Under Plugins, look for your personal plugins and"
+        Write-Host "  press + at 'Ycomputer use'. Then type @ in a new chat and pick it."
     }
 } elseif (-not $asked) { Write-Host "Codex: not found, skipped." }
 

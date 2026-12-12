@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "ycomputer-use": {
+      "command": "{{COMMAND}}",
+      "args": [],
+      "tool_timeout_sec": 600
+    }
+  }
+}

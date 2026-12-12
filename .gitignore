@@ -8,6 +8,6 @@ scripts/selftest-out/
 *.bak
 
 # settings of AI apps for this folder on one PC: they hold that PC's paths
-.mcp.json
-.codex/
-.claude/
+/.mcp.json
+/.codex/
+/.claude/
