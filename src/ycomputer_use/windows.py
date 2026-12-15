@@ -263,27 +263,27 @@ class Desk:
         return root or hwnd
 
     # ------------------------------------------------------------------ actions
+    def in_front(self, hwnd: int) -> bool:
+        """This window, or a dialog of its own, is the one in front."""
+        fg = win32.h(win32.GetForegroundWindow())
+        return not win32.IsIconic(hwnd) and hwnd in (fg, win32.h(win32.GetAncestor(fg, win32.GA_ROOTOWNER)))
+
     def focus(self, win: Win) -> bool:
         hwnd = win.hwnd
         if win32.IsIconic(hwnd):
             win32.ShowWindow(hwnd, win32.SW_RESTORE)
             time.sleep(0.15)
-
-        def ok() -> bool:
-            fg = win32.h(win32.GetForegroundWindow())
-            return fg == hwnd or win32.h(win32.GetAncestor(fg, win32.GA_ROOTOWNER)) == hwnd
-
-        if ok():
+        if self.in_front(hwnd):
             return True
         win32.SetForegroundWindow(hwnd)
         time.sleep(0.05)
-        if ok():
+        if self.in_front(hwnd):
             return True
         if self.mouse is not None:
             self.mouse.nudge()  # input from this process lifts the foreground lock
         win32.SetForegroundWindow(hwnd)
         time.sleep(0.05)
-        if ok():
+        if self.in_front(hwnd):
             return True
         fg = win32.h(win32.GetForegroundWindow())
         me = win32.GetCurrentThreadId()
@@ -300,7 +300,7 @@ class Desk:
             for t in attached:
                 win32.AttachThreadInput(me, t, False)
         time.sleep(0.08)
-        return ok()
+        return self.in_front(hwnd)
 
     def window_action(self, win: Win, action: str, rect_screen: tuple[int, int, int, int] | None = None) -> str:
         hwnd = win.hwnd

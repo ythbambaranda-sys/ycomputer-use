@@ -16,6 +16,7 @@ import logging
 import threading
 import time
 from collections import deque
+from collections.abc import Iterable
 
 from . import vdesktop as vd
 from . import win32
@@ -56,6 +57,8 @@ class EventMonitor(threading.Thread):
         self.events: deque[dict] = deque(maxlen=3000)
         self.seq = 0
         self.cond = threading.Condition()
+        self._apps: frozenset[int] = frozenset()  # wait_quiet: the apps whose windows count as a reaction ...
+        self._stir = 0.0  # ... and when something last did
         self.tracked: dict[int, dict] = {}
         self._pending_titles: dict[int, tuple[float, str]] = {}
         self._front = 0  # the window this feed last reported in front
@@ -94,23 +97,24 @@ class EventMonitor(threading.Thread):
                 self.cond.wait(left)
             return [e for e in self.events if e["seq"] > seq]
 
-    def wait_quiet(self, seq: int, quiet: float = 0.25, max_wait: float = 1.5, min_wait: float = 0.08) -> None:
-        """Let the UI settle after an action: return once no new events arrived for `quiet` seconds."""
-        start = time.monotonic()
-        time.sleep(min_wait)
+    def wait_quiet(self, quiet: float, max_wait: float, apps: Iterable[int] = ()) -> None:
+        """Let the UI settle after an action: return once nothing new has happened for `quiet` seconds.
+
+        New is any event of this feed, and any window, controls included, that one of the `apps` (process ids) makes,
+        shows, hides or destroys: an app puts a dialog together control by control before the dialog shows.
+        """
         with self.cond:
-            last_count = self.seq
-            last_change = time.monotonic()
+            self._apps, self._stir = frozenset(apps), time.monotonic()
+            end, seq = self._stir + max_wait, self.seq
             while True:
                 now = time.monotonic()
-                if now - start >= max_wait:
-                    return
-                if self.seq != last_count:
-                    last_count = self.seq
-                    last_change = now
-                elif now - last_change >= quiet:
-                    return
-                self.cond.wait(min(0.05, max_wait - (now - start)))
+                if self.seq != seq:
+                    self._stir, seq = now, self.seq
+                left = min(self._stir + quiet, end) - now
+                if left <= 0:
+                    break
+                self.cond.wait(left)
+            self._apps = frozenset()
 
     # ------------------------------------------------------------------ hook callback (runs on this thread)
     def _on_event(self, _hook, event, hwnd, id_object, id_child, _thread, _time) -> None:
@@ -142,6 +146,8 @@ class EventMonitor(threading.Thread):
                 return
             if id_object != win32.OBJID_WINDOW or id_child != win32.CHILDID_SELF:
                 return
+            if self._apps and event != win32.EVENT_OBJECT_NAMECHANGE and win32.window_pid(hwnd) in self._apps:
+                self._stir = time.monotonic()
             if event in (win32.EVENT_OBJECT_DESTROY, win32.EVENT_OBJECT_HIDE):
                 info = self.tracked.pop(hwnd, None)
                 self._pending_titles.pop(hwnd, None)
@@ -294,7 +300,7 @@ class EventMonitor(threading.Thread):
         if len(events) > limit:
             out.append(f"... {len(events) - limit} earlier events omitted")
         for e in evs:
-            rel = f"+{e['mono'] - base:.1f}s" if base is not None else time.strftime("%H:%M:%S", time.localtime(e["t"]))
+            rel = f"{e['mono'] - base:+.1f}s" if base is not None else time.strftime("%H:%M:%S", time.localtime(e["t"]))
             k = e["kind"]
             if k in ("desktop", "user", "control"):
                 body = e["text"]

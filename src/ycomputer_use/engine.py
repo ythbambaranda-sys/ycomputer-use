@@ -106,6 +106,9 @@ class Engine:
         self.client_pids = win32.client_process_ids()
         self._seen_fg = 0  # window in front as last reported to the model
         self._seen_layout: list[tuple[int, tuple[int, int, int, int]]] | None = None  # front to back
+        self._told = (0, 0.0)  # the newest event the model knows of, and when it was told
+        self._followed = False  # the next step of a batch starts right after this one
+        self._done_at = 0.0  # from when on the app has had its time (DONE) with the last input
         self._odd_shapes: set[int] = set()  # windows whose clickable shape isn't their rectangle
         self._pictures: dict[int, WindowPicture] = {}  # by window handle, oldest first
         self.viewer_url = ""
@@ -143,7 +146,14 @@ class Engine:
 
     def run_sync(self, fn, *args, **kwargs):
         """Run on the single desktop worker thread (COM MTA) and wait; serialises all desktop work."""
-        return self._executor.submit(partial(fn, *args, **kwargs)).result()
+        return self._executor.submit(partial(self._in_turn, fn, *args, **kwargs)).result()
+
+    def _in_turn(self, fn, *args, **kwargs):
+        left = self._done_at - time.monotonic()
+        if left > 0:  # sent together with the last action, so there was no thinking in between that gave the app time
+            self.events.wait_quiet(left, 1.0)
+            self._see()
+        return fn(*args, **kwargs)
 
     # ------------------------------------------------------------------ helpers
     def view(self) -> View:
@@ -176,6 +186,10 @@ class Engine:
         keystroke or pixel click would land in a window the model never looked at - their chat, for example. Such a
         call is refused once, with an explanation, instead of being carried out.
         """
+        self._told = (self.events.last_seq, time.monotonic())
+        return self._see()
+
+    def _see(self) -> Win | None:
         if not self.guard.on_screen_now():
             return None
         fg = self.desk.foreground()
@@ -275,8 +289,9 @@ class Engine:
         if self._is_client_window(win):
             raise self._client_block(win)
         self.guard.checkpoint("input", "about to bring a window to the front")  # never pull the user off another desktop
-        self.desk.focus(win)
-        time.sleep(0.15)
+        if not self.desk.in_front(hwnd):
+            self.desk.focus(win)
+            time.sleep(0.15)
 
     def _reaches(self, point: tuple[int, int], top: int) -> bool:
         at = self.desk.window_at(*point)
@@ -331,40 +346,89 @@ class Engine:
         return fg
 
     # ------------------------------------------------------------------ observation
-    def _obs_begin(self) -> dict:
-        return {"seq": self.events.last_seq, "mono": time.monotonic()}
+    # How long an app gets to react to an action, in seconds without anything new. The model thinks for a second or
+    # more before its next step, so it is told soon. What follows at once (the next step of a batch, a picture, a call
+    # that was sent along) finds an app that had its time.
+    SOON, DONE = 0.15, 0.38
+    LATE = 10.0  # what happens this long after a report still counts as a slow reaction to that action
 
-    def _obs_end(self, obs: dict, settle: bool = True, max_wait: float = 1.5) -> list[str]:
-        if settle:
-            self.events.wait_quiet(obs["seq"], quiet=0.3, max_wait=max_wait)
+    def _late(self) -> list[dict]:
+        """What happened after the model was last told, and soon enough to come from its last action."""
+        seq, at = self._told
+        return [e for e in self.events.since(seq) if e["kind"] != "user" and e["mono"] < at + self.LATE]
+
+    def _obs_begin(self, window: int = 0) -> dict:
+        fg = self.desk.foreground()
+        seq = self.events.last_seq
+        # Not the titles: the one in front is reported anyway, and some pages never stop changing theirs.
+        late = [e for e in self._late() if e["seq"] <= seq and e["kind"] != "title_changed"]
+        return {"late": late, "seq": seq, "mono": time.monotonic(), "window": window,
+                "apps": {win32.window_pid(h) for h in (window, fg.hwnd if fg else 0) if h}}
+
+    def _settle(self, obs: dict, point: tuple[int, int] | None, quiet: float, max_wait: float) -> bool:
+        """Let the app react. False = it is still busy with the input after `max_wait` seconds.
+
+        Many apps do the work of a click in the thread of their window and answer no messages until it is done, for
+        example until the dialog they open shows. So a silent app is waited for, however slow it is.
+        """
+        end = time.monotonic() + max_wait
+        fg = self.desk.foreground()
+        spots = (fg.hwnd if fg else 0, self.desk.window_at(*point) if point else 0)
+        apps = obs["apps"] | {win32.window_pid(h) for h in spots if h}
+        self.events.wait_quiet(quiet, max_wait, apps)
+        fg = self.desk.foreground()
+        asked = fg.hwnd if fg else obs["window"]
+        t = time.monotonic()
+        if not asked or t >= end:
+            return True
+        if not win32.answers(asked, end - t):
+            return False
+        if time.monotonic() - t > 0.05:  # it was busy until now: what it did shows in the next moments
+            self.events.wait_quiet(quiet, max(quiet, end - time.monotonic()), apps)
+        return True
+
+    def _obs_end(self, obs: dict, point: tuple[int, int] | None, quiet: float, max_wait: float) -> list[str]:
+        ready = self._settle(obs, point, quiet, max_wait)
         evs = [e for e in self.events.since(obs["seq"]) if e["kind"] != "user"]
         lines: list[str] = []
+        if obs["late"]:
+            lines.append("Between your last call and this step:")
+            lines += ["  " + ln for ln in EventMonitor.render(obs["late"], base=obs["mono"], limit=6)]
         if evs:
             lines.append("What changed:")
             lines += ["  " + ln for ln in EventMonitor.render(evs, base=obs["mono"], limit=12)]
+        self._told = (evs[-1]["seq"] if evs else obs["seq"], time.monotonic())
         hidden = self.guard.hidden_by()
         if hidden:
             lines.append("Task View is open now; nothing can be done until it is closed." if hidden == "task_view" else
                          "The agent desktop is no longer on screen (the user switched desktops).")
             return lines
-        fg = self._remember()
+        fg = self._see()
         if fg:
             lines.append(f"In front: {fg.label()}")
-            focus = self.uia.focused(fg.hwnd)
+            focus = self.uia.focused(fg.hwnd) if ready else None
             if focus is not None and (focus.role != "Window" or focus.name != fg.title):
                 lines.append("Focus: " + Renderer(self.view(), None).line(focus, 0))
-        if not evs:
+        if not ready:
+            lines.append("The app is still busy with that and doesn't answer yet: wait_for what you expect to see.")
+        elif not evs:
             lines.append("No window-level change detected (content inside the window may still have changed).")
         return lines
 
-    def _action(self, kind: str, body, screenshot: bool = False, settle: bool = True, max_wait: float = 1.5) -> Result:
-        """Run an input action under the guard, the cross-process lock and the acting indicator."""
+    def _action(self, kind: str, body, screenshot: bool = False, max_wait: float = 1.5, window: int = 0,
+                patient: bool = False) -> Result:
+        """Run an input action under the guard, the cross-process lock and the acting indicator.
+
+        `window` = the one it is meant for, if that may not be the window in front. `patient` = don't report early.
+        """
+        quiet = self.DONE if patient or screenshot or self._followed else self.SOON
         self.guard.wait_clear(kind)
         with self.lock.hold(), self.guard.acting_scope(self._sentinel()):
             self.guard.check(kind)
-            obs = self._obs_begin()
+            obs = self._obs_begin(window)
             text, point = body()
-            lines = [text] + self._obs_end(obs, settle=settle, max_wait=max_wait)
+            self._done_at = time.monotonic() + self.DONE
+            lines = [text] + self._obs_end(obs, point, quiet, max_wait)
         res = Result("\n".join(lines), point=point)
         if screenshot:
             shot = self.screenshot()
@@ -1039,7 +1103,8 @@ class Engine:
             where = f" in {fg.label()}" if fg else ""
             return f"Pressed {keys}" + (f" x{repeat}" if repeat > 1 else "") + where + f" ({n} key events)", None
 
-        return self._action("input", body, screenshot)
+        windows_key = any(vk in (0x5B, 0x5C) for c in combos for vk in c)  # Start, Run...: another process reacts
+        return self._action("input", body, screenshot, patient=windows_key)
 
     def scroll(self, direction: str = "down", amount: int = 3, x: int = -1, y: int = -1, element: int = 0,
                screenshot: bool = False) -> Result:
@@ -1106,11 +1171,11 @@ class Engine:
             else:
                 raise ToolFailure("give x,y or element")
             self._check_target_window(sx, sy, from_pixels=not element)
-            self.mouse.glide(sx, sy, duration=0.15)
+            self.mouse.glide(sx, sy, duration=0.15, steps=8)
             vx, vy = view.to_view(sx, sy)
             return f"Mouse moved to {vx},{vy}{self._describe_point(sx, sy)}", (sx, sy)
 
-        return self._action("input", body, settle=True, max_wait=0.8)
+        return self._action("input", body, max_wait=0.8)
 
     def element_action(self, element: int, action: str, value: str = "", screenshot: bool = False) -> Result:
         action = action.lower().strip()
@@ -1163,7 +1228,7 @@ class Engine:
             extra = f" = {shown}" if action == "set_value" else ""
             return f"{action} on [{node.id}] {node.short()}{extra}: {outcome}", None
 
-        return self._action("pattern", body, screenshot)
+        return self._action("pattern", body, screenshot, window=node.top)
 
     def _refresh_subtree(self, node: Node) -> Node:
         try:
@@ -1310,9 +1375,10 @@ class Engine:
             return done("The user is idle") if ok else timed_out("the user to stop using the mouse/keyboard")
         if cond in ("event", "any_event", "change"):
             seq = self.events.last_seq
-            evs = [e for e in self.events.wait_new(seq, timeout)]
+            evs = self._late() or self.events.wait_new(seq, timeout)
             if not evs:
                 return timed_out("any window event")
+            self._told = (evs[-1]["seq"], time.monotonic())
             return done("Events:\n" + "\n".join(EventMonitor.render(evs, base=t0)))
         if cond in ("window_open", "window_closed"):
             if not q:
@@ -1424,6 +1490,7 @@ class Engine:
             evs = self.events.since(since)
             if not evs and wait > 0:
                 evs = self.events.wait_new(since, min(wait, 300))
+        self._told = (self.events.last_seq, time.monotonic())
         lines = EventMonitor.render(evs, None, max_events) if evs else ["No new events."]
         lines.append(f"latest event id: {self.events.last_seq} (pass since={self.events.last_seq} next time to get only newer events)")
         lines.append(self.guard.status_line())
@@ -1488,6 +1555,7 @@ class Engine:
             raise ToolFailure(f"{e}. Nothing was run.") from None
 
         for i, (tool, fn, args) in enumerate(plan, 1):
+            self._followed = i < len(plan) or screenshot
             try:
                 res = fn(**args)
                 out.append(f"Step {i} {tool}: " + res.text.replace("\n", "\n  "))
@@ -1502,6 +1570,8 @@ class Engine:
                 if stop_on_error or isinstance(e, Blocked):
                     out.append(f"Stopped after step {i} of {len(steps)}.")
                     break
+            finally:
+                self._followed = False
         res = Result("\n".join(out), point=last_point)
         res.images = images + (self.screenshot().images if screenshot else [])
         return res

@@ -457,6 +457,18 @@ async def interactive_test(r: Runner) -> None:
         await r.click_name("Count me", TITLE, clicks=2)
         st = await app.expect(lambda s: s["clicks"] == 3)
         r.check(st["clicks"] == 3, "click by id and double-click by name", str(st["clicks"]))
+        took = []
+        for _ in range(5):
+            # An AI takes longer than this to read an answer. Calls that come at once are taken as sent together, and
+            # each waits until the app has had its full time with the click before (Engine.DONE), so it isn't timed.
+            await asyncio.sleep(0.6)
+            start = time.perf_counter()
+            res, _ = await r.raw("click", {"element": ids["Count me"]})
+            if not res.is_error:  # you may have touched the mouse
+                took.append(time.perf_counter() - start)
+        typical = sorted(took)[len(took) // 2] if took else 9.0
+        r.check(typical < 0.4, "a click is answered soon", f"{typical:.2f} s")
+        print(f"       a click takes {typical:.2f} s")
         await r.act("element_action", {"element": ids["Enable option"], "action": "toggle"}, show=1)
         on = (await app.expect(lambda s: s["option"]))["option"]
         await r.act("click", {"element": ids["Enable option"]}, show=1)
@@ -524,6 +536,9 @@ async def interactive_test(r: Runner) -> None:
         await r.click_name("OK", "Self-test dialog")
         st = await app.expect(lambda s: s["dialog"] == "OK")
         r.check(st["dialog"] == "OK", "a modal dialog is answered by clicking a button by name", st["dialog"])
+        _, body = await r.act("click", {"element": ids["Open dialog"]}, show=4)
+        r.check("Self-test dialog" in body, "the result of a click names the dialog it opened too", body)
+        await r.click_name("OK", "Self-test dialog")
 
         await r.act("batch", {"steps": [{"tool": "click", "element": ids["Notes"]},
                                         {"tool": "press_keys", "keys": "ctrl+a, delete"},

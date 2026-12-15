@@ -65,6 +65,7 @@ def app(monkeypatch):
     eng.cfg = SimpleNamespace(max_width=1280, max_height=800, image_format="png")
     eng.view = lambda: VIEW
     eng.guard = SimpleNamespace(on_screen_now=lambda: True, status_line=lambda: "status")
+    eng.events = SimpleNamespace(last_seq=0)
     eng.desk = SimpleNamespace(resolve=lambda w: win(names[w] if w in names else int(w.lstrip("#"))), window_at=window_at,
                                foreground=lambda: win(st.z[0]), popups_over=lambda w: [], taskbar=lambda: win(OTHER),
                                windows=lambda **k: [win(h) for h in st.z], visible_to_agent=lambda h: True,

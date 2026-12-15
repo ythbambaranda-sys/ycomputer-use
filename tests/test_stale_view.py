@@ -46,6 +46,7 @@ def world(monkeypatch):
 
     eng = Engine.__new__(Engine)
     eng.client_pids = {9: "claude.exe"}
+    eng.events = SimpleNamespace(last_seq=0)
     eng._seen_fg, eng._seen_layout, eng._odd_shapes = 0, None, set()
     eng.guard = SimpleNamespace(on_screen_now=lambda: True)
     eng.uia = SimpleNamespace(element_at=lambda x, y, top: state.under_pointer)

@@ -325,7 +325,7 @@ class Mouse:
         if abs(cx - sx) > 1 or abs(cy - sy) > 1:
             win32.SetCursorPos(sx, sy)
 
-    def glide(self, sx: int, sy: int, duration: float = 0.12, steps: int = 8) -> None:
+    def glide(self, sx: int, sy: int, duration: float = 0.05, steps: int = 4) -> None:
         """Move in a few steps so hover effects and drag targets see real movement."""
         x0, y0 = win32.cursor_pos()
         steps = max(1, steps)
@@ -357,7 +357,7 @@ class Mouse:
 
     def scroll(self, sx: int, sy: int, dx: int, dy: int) -> None:
         """dy > 0 scrolls down, dx > 0 scrolls right (in wheel notches)."""
-        self.glide(sx, sy, duration=0.06, steps=4)
+        self.glide(sx, sy)
         for i in range(abs(dy)):
             self.guard.checkpoint("input", f"scrolled {i} of {abs(dy)}")
             _send([_mouse_input(win32.MOUSEEVENTF_WHEEL, data=-win32.WHEEL_DELTA if dy > 0 else win32.WHEEL_DELTA)])

@@ -229,6 +229,7 @@ SW_SHOW, SW_MINIMIZE, SW_SHOWNA, SW_RESTORE = 5, 6, 8, 9
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x1, 0x2, 0x4, 0x10, 0x40
 HWND_TOPMOST = -1
 WM_CLOSE, WM_QUIT, WM_TIMER, WM_HOTKEY, WM_PAINT, WM_DESTROY, WM_USER = 0x10, 0x12, 0x113, 0x312, 0xF, 0x2, 0x400
+WM_NULL, ERROR_ACCESS_DENIED = 0x0, 5
 WM_NCHITTEST, HTTRANSPARENT = 0x84, -1
 SMTO_ABORTIFHUNG = 0x2
 DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_CLOAKED = 9, 14
@@ -500,6 +501,14 @@ def window_pid(hwnd: int) -> int:
 
 def window_thread(hwnd: int) -> int:
     return GetWindowThreadProcessId(hwnd, None)
+
+
+def answers(hwnd: int, timeout: float) -> bool:
+    """Wait up to `timeout` seconds for the window's thread to take messages. False = it is still busy (or hung)."""
+    res = ULONG_PTR()
+    if SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, max(1, int(timeout * 1000)), ctypes.byref(res)):
+        return True
+    return ctypes.get_last_error() == ERROR_ACCESS_DENIED or not IsWindow(hwnd)  # can't be asked, or gone
 
 
 def window_rect(hwnd: int) -> tuple[int, int, int, int]:
