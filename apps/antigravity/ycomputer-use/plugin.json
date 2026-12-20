@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "ycomputer-use",
   "displayName": "Ycomputer use",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lets the AI use this Windows PC live: it sees the screen, clicks and types in any app, and watches along.",
   "suggestedPrompts": [
     "Open Windows settings and show me the display page",

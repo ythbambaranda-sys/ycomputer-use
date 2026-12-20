@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Ycomputer use</title>
+<style>body{margin:3vw;background:#11171c;color:#f1f5fa;font:16px system-ui}header{display:flex;align-items:center;gap:1rem}h2{margin-right:auto}button{padding:.7rem 1.2rem;border:0;border-radius:.5rem;font:inherit;cursor:pointer}#stop{background:#ff805e}main{display:grid;grid-template-columns:3fr 1fr;gap:2vw}img{width:100%;background:black}pre{line-height:1.7;white-space:pre-wrap}</style>
+<header><h2>Ycomputer use</h2><span id="shortcut"></span><button id="toggle">Pause</button><button id="stop">Stop now</button></header>
+<main><img id="frame" alt="Screen unavailable"><section>Activity<pre id="log"></pre></section></main>
+<script>
+let paused=false
+async function control(path){await fetch('/'+path,{method:'POST',headers:{'X-Viewer':'1'}})}
+toggle.onclick=()=>control(paused?'resume':'pause')
+document.querySelector('#stop').onclick=()=>control('stop')
+async function update(){
+try{
+const data=await (await fetch('/feed')).json()
+paused=data.paused
+document.querySelector('#shortcut').textContent='Pause shortcut '+data.hotkey
+toggle.textContent=paused?'Resume':'Pause'
+log.textContent=data.feed.slice(-18).reverse().join('\n')
+if(paused)frame.removeAttribute('src')
+else frame.src='/screen'
+}finally{setTimeout(update,450)}}
+update()
+</script>

@@ -1,4 +1,4 @@
-﻿# Throwaway window used by selftest.py --interactive.
+# Throwaway window used by selftest.py --interactive.
 # It holds no user data and writes what really happened to it (text, clicks, drags...) to a JSON file, so the test
 # compares against the app's own state instead of trusting what the MCP server reports.
 param(
@@ -89,14 +89,15 @@ $canvas.Add_Paint({
     $g.DrawString("Tap here", $tapFont, [System.Drawing.Brushes]::Black, $tapRect.X + 28, $tapRect.Y + 7)
     $g.DrawString("Taps: $($script:state.taps)", $tapFont, [System.Drawing.Brushes]::Black, 10, 14)
 })
+# Read the event coordinates even if the pointer has moved before the handler runs.
 $canvas.Add_MouseDown({
-    $p = [System.Windows.Forms.Cursor]::Position
+    $p = $canvas.PointToScreen($_.Location)
     $script:state.lastMouse = "$($_.Button)+$([System.Windows.Forms.Control]::ModifierKeys)"
     $script:state.dragX1 = $p.X; $script:state.dragY1 = $p.Y; $script:state.dragMoves = 0
     if ($tapRect.Contains($_.X, $_.Y)) { $script:state.taps++; $canvas.Invalidate() }
 })
 $canvas.Add_MouseMove({ if ($_.Button -ne "None") { $script:state.dragMoves++ } })
-$canvas.Add_MouseUp({ $p = [System.Windows.Forms.Cursor]::Position; $script:state.dragX2 = $p.X; $script:state.dragY2 = $p.Y })
+$canvas.Add_MouseUp({ $p = $canvas.PointToScreen($_.Location); $script:state.dragX2 = $p.X; $script:state.dragY2 = $p.Y })
 
 if ($Label) {  # big text the agent must never be able to read (used by the trap window)
     $big = Add-Control "Label" $Label 472 140 280 36

@@ -26,14 +26,26 @@ param(
 $ErrorActionPreference = "Continue"  # native CLIs write to stderr; don't let PowerShell 5.1 turn that into errors
 $name = "ycomputer-use"
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root ".venv\Scripts\$name.exe"
+$build = Join-Path $root "target\release\$name.exe"
 $asked = $ClaudeCode -or $Antigravity -or $Codex -or $Gemini
 
+Write-Host "Building the Rust MCP server..."
+cargo build --release --locked --manifest-path (Join-Path $root "Cargo.toml") --target-dir (Join-Path $root "target")
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $build)) { throw "Rust build failed. Check cargo and the MSVC build tools." }
+
+# Running clients lock their executable on Windows. Give each build its own
+# location so updates and cargo clean never disrupt active clients.
+$hash = (Get-FileHash -LiteralPath $build -Algorithm SHA256 -ErrorAction Stop).Hash
+$binDir = Join-Path $env:LOCALAPPDATA "$name\bin\$($hash.Substring(0,16))"
+New-Item -ItemType Directory -Path $binDir -Force -ErrorAction Stop | Out-Null
+$exe = Join-Path $binDir "$name.exe"
 if (-not (Test-Path -LiteralPath $exe)) {
-    Write-Host "Installing dependencies (uv sync)..."
-    uv sync --project $root
-    if (-not (Test-Path -LiteralPath $exe)) { throw "Could not find $exe after 'uv sync'." }
+    Copy-Item -LiteralPath $build -Destination $exe -ErrorAction Stop
 }
+if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256 -ErrorAction Stop).Hash -ne $hash) {
+    throw "Installed executable failed verification: $exe"
+}
+Write-Host "Installed $exe"
 
 function Write-Text([string]$Path, [string]$Text) {
     [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))

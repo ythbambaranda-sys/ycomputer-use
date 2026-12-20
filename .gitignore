@@ -11,3 +11,4 @@ scripts/selftest-out/
 /.mcp.json
 /.codex/
 /.claude/
+/target/

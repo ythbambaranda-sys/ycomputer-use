@@ -1,0 +1,17 @@
+[package]
+name = "ycomputer-use"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+anyhow = "1"
+clap = {version="4",features=["derive","env"]}
+base64 = "0.22"
+image = {version="0.25",default-features=false,features=["png","jpeg"]}
+windows = {version="0.62",features=["Win32_System_Com","Win32_UI_Shell","Win32_UI_Accessibility","Win32_Foundation","Win32_UI_WindowsAndMessaging","Graphics_Imaging","Media_Ocr","Win32_Media_Audio","Win32_Media_Audio_Endpoints","Win32_System_Com_StructuredStorage","Win32_System_Variant","Storage_Streams","Foundation","Foundation_Collections","Globalization"]}
+windows-sys = {version="0.61",features=["Win32_UI_WindowsAndMessaging","Win32_UI_Accessibility","Win32_UI_Input_KeyboardAndMouse","Win32_Graphics_Gdi","Win32_UI_Shell","Win32_System_Threading","Win32_System_Diagnostics_ToolHelp","Win32_UI_HiDpi","Win32_System_SystemInformation","Win32_System_DataExchange","Win32_System_Memory","Win32_Security","Win32_Storage_Xps"]}
+winreg = "0.55"
+tiny_http = "0.12"
+rand = "0.9"
