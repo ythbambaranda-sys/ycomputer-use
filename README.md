@@ -4,6 +4,10 @@ A native Rust MCP server that lets an AI client inspect and operate one Windows 
 
 ## Download or build
 
+**[Download Windows setup](https://github.com/ythbambaranda-sys/ycomputer-use/releases/download/v0.2.1/ycomputer-setup.exe)** and click **Add** beside the AI clients you use. The unsigned installer includes the server and enables screen, mouse and keyboard access for selected clients.
+
+The [complete Windows ZIP](https://github.com/ythbambaranda-sys/ycomputer-use/releases/download/v0.2.1/Ycomputer-Use-Windows.zip) includes the installer, [installation and usage guide](INSTALL.txt), [installer source](setup/src/main.rs) and server source. Verify the downloads with [setup checksums](https://github.com/ythbambaranda-sys/ycomputer-use/releases/download/v0.2.1/SETUP-SHA256SUMS.txt).
+
 Download the [Windows x64 executable](https://github.com/ythbambaranda-sys/ycomputer-use/releases/latest/download/ycomputer-use.exe) and point your MCP client at the saved file. The [release page](https://github.com/ythbambaranda-sys/ycomputer-use/releases/latest) includes a SHA-256 checksum.
 
 To build from source, use Windows 10 or 11 with stable Rust for MSVC, the Visual Studio C++ build tools and a Windows SDK. From PowerShell, run
@@ -63,6 +67,18 @@ We did not run Claude Code locally. These studies used different tasks and timin
 - [Vals AI, CUA-bench Game](https://www.vals.ai/content/best-computer-use-agents) reported an average of 14.71 seconds between actions for Opus 5.5 via Claude Code. That interval includes the agent's decision time during gameplay.
 
 ## Install in clients
+
+Open `ycomputer-setup.exe` on Windows and click **Add** beside each client you want to configure. Setup embeds the server and installs it under `%LOCALAPPDATA%\ycomputer-use\bin`. It enables desktop control. Existing files are backed up as `ycomputer-*.bak` beside the originals. Restart the selected clients after setup.
+
+Claude Code gets a dedicated agent. Codex, Cursor and Gemini CLI get user-level MCP entries. Antigravity and Antigravity CLI [share a single configuration](https://antigravity.google/docs/mcp/?tab=ide). Setup leaves an enabled Codex plugin in place to avoid duplicate tools. JSON settings must be valid JSON without comments.
+
+Build the server first so setup embeds the current executable. From the repository root, run
+
+```powershell
+cargo build --release --locked
+cargo build --release --locked --manifest-path setup/Cargo.toml --target-dir target
+.\target\release\ycomputer-setup.exe
+```
 
 The PowerShell installer builds from source, copies the executable under `%LOCALAPPDATA%\ycomputer-use\bin` and registers it for the supported clients it finds. It backs up existing settings before changing them. **The installer enables desktop actions.** To keep read-only mode, use the manual configuration above.
 

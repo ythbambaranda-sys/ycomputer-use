@@ -1,0 +1,68 @@
+Ycomputer Use for Windows
+=========================
+
+Install
+-------
+1. Extract the ZIP. Use Windows 10 or 11 on an x64 PC.
+2. Close the AI clients you want to configure. You need to have those
+   clients installed already. No Rust or Python installation is required.
+3. Double-click ycomputer-setup.exe. The executable is unsigned.
+   Only use a copy you trust.
+4. Click Add beside each client you want to connect. Antigravity and
+   Antigravity CLI share one setting. You can close setup when done.
+5. Restart the clients on the virtual desktop you want the AI to use.
+   Approve the server only if you want that client to see your screen,
+   use the clipboard, click and type.
+
+First use
+---------
+Claude Code       Start a new session and select @Ycomputer use.
+Codex             Check Settings > MCP servers. If the plugin is already
+                  enabled, select @Ycomputer use in a new chat.
+Cursor            Enable ycomputer-use under Settings > Tools & MCP.
+Antigravity       Check the MCP Servers panel after restarting.
+Antigravity CLI   Run /mcp to check the connection.
+Gemini CLI        Run /mcp to check the connection.
+
+Try this prompt first
+
+  Use ycomputer-use to list the windows on this desktop. Do not click,
+  type or switch desktops.
+
+Then open a blank Notepad window and try
+
+  Use ycomputer-use to type Hello into the blank Notepad document.
+  Leave it open and unsaved.
+
+Control and privacy
+-------------------
+Keep sensitive information off the desktop. Press Ctrl+Alt+Esc to pause
+or resume. Ask the AI to check the server's status before relying on the
+shortcut. If unavailable, disable the MCP server in the client instead.
+When you switch away, normal input is blocked. Screen observation can
+continue. Setup enables desktop actions. See README.md in source for
+manual read-only setup.
+
+Troubleshooting and removal
+---------------------------
+Setup places the server under %LOCALAPPDATA%\ycomputer-use\bin.
+Keep that folder in place. The client launches the server automatically.
+If setup reports a JSON error, check for comments or trailing commas.
+Existing settings are backed up beside the original as ycomputer-*.bak.
+To disconnect, disable or remove ycomputer-use in the client. For Claude
+Code remove the ycomputer-use.md agent from the Claude agents folder.
+Restoring an entire backup also rolls back later changes to that file.
+
+Installer source
+----------------
+The source folder includes the Rust server and installer. The setup
+code is in setup\src\main.rs. Its manifest and lockfile are in setup.
+To rebuild, install stable Rust for Windows MSVC, Visual Studio C++
+Build Tools and a Windows SDK. Open PowerShell in source and run
+
+  cargo build --release --locked
+  cargo build --release --locked --manifest-path setup/Cargo.toml --target-dir target
+  cargo test --release --locked --manifest-path setup/Cargo.toml --target-dir target
+
+The installer is target\release\ycomputer-setup.exe. Always build the
+server first because the installer embeds its executable.
