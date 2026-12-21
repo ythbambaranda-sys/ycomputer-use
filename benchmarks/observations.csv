@@ -1,0 +1,7 @@
+Tool,Operation,Median_ms,Warmup_ms,Run1_ms,Run2_ms,Run3_ms,Run4_ms,Run5_ms,Run6_ms,Run7_ms
+Ycomputer Use v0.2.1,List windows,1.84,1.86,1.86,1.81,1.83,1.81,1.94,1.94,1.84
+Codex Computer Use (earlier run),List windows,16.48,35.4,16.98,18.79,15.69,16.2,15.92,18.67,16.48
+Ycomputer Use v0.2.1,Read accessibility tree,22.05,53.23,22.31,22.05,23.89,21.25,22.64,21.15,22.04
+Codex Computer Use (earlier run),Read accessibility tree,34,37.77,36.32,36.62,33.1,32.85,37.34,34,32.02
+Ycomputer Use v0.2.1,Capture window,16.29,23.87,15.76,16.29,18.38,14.87,16.85,,
+Codex Computer Use (earlier run),Capture window,67.84,151.7,56.4,70.03,64.65,68.05,67.84,,

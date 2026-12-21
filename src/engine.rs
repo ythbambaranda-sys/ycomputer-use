@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::*};
 pub type Feed = Arc<Mutex<VecDeque<String>>>;
 struct Engine {
     hotkey: hotkey::Hotkey,
-    hooks: mpsc::Receiver<String>,
+    hooks: mpsc::Receiver<events::Hook>,
     running: Arc<Mutex<Flag>>,
     overlay: Sender<String>,
     d: Desktop,
@@ -20,11 +20,10 @@ struct Engine {
     monitor: usize,
     view: Option<View>,
     window_view: Option<View>,
-    events: VecDeque<(u64, String)>,
+    events: events::History,
     last: Vec<String>,
     observed: usize,
     layout: Vec<String>,
-    seq: u64,
     seen: u64,
     feed: Feed,
     watch: Option<crate::watch::Watch>,
@@ -52,11 +51,10 @@ pub fn run(cfg: Arc<Config>, queue: mpsc::Receiver<Job>) {
             monitor: 1,
             view: None,
             window_view: None,
-            events: VecDeque::new(),
+            events: events::History::default(),
             last: vec![],
             observed: 0,
             layout: vec![],
-            seq: 0,
             seen: 0,
             feed,
             watch: None,
@@ -73,7 +71,7 @@ pub fn run(cfg: Arc<Config>, queue: mpsc::Receiver<Job>) {
                     if e.d.pause.get() {
                         e.watch = None
                     }
-                    e.poll()
+                    e.poll();
                 }
                 continue;
             }
@@ -117,14 +115,10 @@ impl Engine {
             feed.pop_front();
         }
     }
-    fn poll(&mut self) {
-        let now = self
-            .d
-            .windows()
-            .iter()
-            .map(Window::label)
-            .collect::<Vec<_>>();
-        for msg in self.hooks.try_iter().chain(
+    fn poll(&mut self) -> Option<Window> {
+        let windows = self.d.windows();
+        let now = windows.iter().map(Window::label).collect::<Vec<_>>();
+        for msg in self.hooks.try_iter().map(|event| event.message()).chain(
             now.iter()
                 .filter(|s| !self.last.contains(s))
                 .map(|s| format!("Opened or updated {s}"))
@@ -135,13 +129,13 @@ impl Engine {
                         .map(|s| format!("Closed or changed {s}")),
                 ),
         ) {
-            self.seq += 1;
-            self.events.push_back((self.seq, msg));
-            if self.events.len() > 500 {
-                self.events.pop_front();
-            }
+            self.events.record(msg);
         }
         self.last = now;
+        let front = fg();
+        windows
+            .into_iter()
+            .find(|w| w.h == front && self.d.owns(front))
     }
     fn frame(&self, query: &str) -> Result<(View, DynamicImage)> {
         let win = if query.is_empty() {
@@ -246,7 +240,13 @@ impl Engine {
             self.window_view
         }
         .context("Take a screenshot first")?;
-        let (current, _) = self.frame(window)?;
+        self.d.check(true)?;
+        let win = if window.is_empty() {
+            None
+        } else {
+            Some(self.d.window(window)?)
+        };
+        let current = view_geometry(&self.d, self.monitor, win.as_ref())?;
         ensure!(current == v, "Stale screenshot, refresh it");
         if v.hwnd == 0 {
             ensure!(
@@ -281,7 +281,7 @@ impl Engine {
     fn wait(&mut self, a: &Value) -> Result<String> {
         let start = Instant::now();
         let mut prev = None;
-        let seq = self.seq;
+        let seq = self.events.seq;
         let q = a.s("query").to_lowercase();
         let cond = a.s("condition");
         loop {
@@ -299,7 +299,7 @@ impl Engine {
                 }
                 "event" => {
                     self.poll();
-                    self.seq != seq
+                    self.events.seq != seq
                 }
                 "element" | "element_gone" => {
                     self.search(&q, "", "", "all", 1, true)?.is_empty() == (cond == "element_gone")
@@ -418,7 +418,9 @@ impl Engine {
                 };
                 loop {
                     self.poll();
-                    if self.seq > since || start.elapsed().as_secs_f64() >= a.n("wait").min(600.) {
+                    if self.events.seq > since
+                        || start.elapsed().as_secs_f64() >= a.n("wait").min(600.)
+                    {
                         break;
                     }
                     ensure!(!self.d.cancel.load(Ordering::Acquire), "Cancelled");
@@ -427,8 +429,7 @@ impl Engine {
                 let mut rows = vec![];
                 for (i, s) in self
                     .events
-                    .iter()
-                    .filter(|(i, _)| *i > since)
+                    .since(since)
                     .take(a.i("max_events").clamp(1, 500) as _)
                 {
                     self.seen = *i;
@@ -491,7 +492,7 @@ impl Engine {
                     self.d.target = before;
                 }
                 self.poll();
-                let prior = self.seq;
+                let prior = self.events.seq;
                 let result = match name {
                     "element_action" => self.ui.action(&self.d, id, action, a.s("value"))?,
                     "clipboard" => input::clipboard(&self.d, action == "set", a.s("text"))?,
@@ -617,11 +618,26 @@ impl Engine {
                     },
                     _ => bail!("Unknown tool"),
                 };
-                thread::sleep(Duration::from_millis(150));
-                self.poll();
+                // Reads and clipboard writes finish synchronously. A screenshot
+                // or window transition needs extra time for the next paint.
+                if !read && name != "clipboard" && !background {
+                    let quiet_ms =
+                        if a.b("screenshot") || matches!(name, "launch" | "window_action") {
+                            32
+                        } else {
+                            12
+                        };
+                    events::settle(
+                        &self.d,
+                        &self.hooks,
+                        before as usize,
+                        Duration::from_millis(quiet_ms),
+                        &mut self.events,
+                    );
+                }
+                self.observed = 0;
                 let front = self
-                    .d
-                    .window("")
+                    .poll()
                     .map(|w| {
                         self.observed = w.h as usize;
                         w.label()
@@ -629,8 +645,7 @@ impl Engine {
                     .unwrap_or_default();
                 let changes = self
                     .events
-                    .iter()
-                    .filter(|(n, _)| *n > prior)
+                    .since(prior)
                     .take(8)
                     .map(|(_, s)| s.as_str())
                     .collect::<Vec<_>>()

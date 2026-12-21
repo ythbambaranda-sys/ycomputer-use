@@ -1,0 +1,9 @@
+Tool,Operation,Median_ms,Warmup_ms,Run1_ms,Run2_ms,Run3_ms,Run4_ms,Run5_ms
+Ycomputer Use v0.2.1,Click,40.77,41.26,38.29,36.29,53.76,40.77,42.08
+Codex Computer Use,Click,108.88,115.51,105.16,109.86,108.88,97.5,110.67
+Ycomputer Use v0.2.1,Click + accessibility read,63.23,63.05,60.59,59.77,75.37,63.23,70.74
+Codex Computer Use,Click + accessibility read,195.28,208.34,195.28,195.62,194.28,195.49,151.78
+Ycomputer Use v0.2.1,Type 9 characters,46.36,48.71,46.36,52.31,45.42,41.89,46.56
+Codex Computer Use,Type 9 characters,66.99,67.68,65.38,63.57,67.6,70.05,66.99
+Ycomputer Use v0.2.1,Type 9 characters + accessibility read,71.75,77.74,68.97,74.26,71.75,63.88,72.36
+Codex Computer Use,Type 9 characters + accessibility read,152.73,155.2,161,146.47,186.82,152.73,151.72

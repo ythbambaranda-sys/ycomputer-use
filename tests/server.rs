@@ -396,6 +396,19 @@ fn live_input_current_desktop() {
     assert_eq!(state()["shown"], "Rust input 42");
     call("press_keys", json!({"keys":"backspace"}));
     assert_eq!(state()["text"], "Rust input 4");
+    // Exercise consecutive actions without giving the fixture a polling
+    // interval to catch up between the focus change and text entry.
+    call(
+        "batch",
+        json!({"steps":[
+            {"tool":"click","window":title,"name":"Count me"},
+            {"tool":"click","window":title,"name":"Notes"},
+            {"tool":"type_text","text":"Quick batch","clear":true}
+        ]}),
+    );
+    let batch = state();
+    assert_eq!(batch["clicks"], 2);
+    assert_eq!(batch["shown"], "Quick batch");
     let h = foreground();
     let mut rect = RECT::default();
     let mut origin = POINT::default();

@@ -30,6 +30,38 @@ For a first session, point your MCP client at the executable with `--read-only`.
 
 Adjust the absolute path if needed. The default transport reads newline-delimited JSON-RPC messages from stdin. It stays quiet until a client sends a request.
 
+## Performance
+
+On one Windows PC, Ycomputer use v0.2.1 completed a click and verified the counter in **63.23 ms**. Codex Computer Use took **195.28 ms** for the same operation.
+
+| Operation | Ycomputer use v0.2.1 | Codex Computer Use | Codex time ÷ Ycomputer time |
+|---|---:|---:|---:|
+| Click | 40.77 ms | 108.88 ms | 2.67× |
+| Type 9 characters | 46.36 ms | 66.99 ms | 1.44× |
+| Click and verify | 63.23 ms | 195.28 ms | 3.09× |
+| Type and verify | 71.75 ms | 152.73 ms | 2.13× |
+
+These are median tool round trips from five trials per operation after one warmup. Both tools operated the same [Windows Forms app](benchmarks/ControlBench.cs). We clicked the Count button by accessibility element and typed `Test 123` followed by a space. Both tools produced the expected changes. The verification rows include a fresh accessibility tree read to check the counter or text.
+
+We timed the default Rust release over MCP stdio and the native Codex Computer Use tool via `@oai/sky`. Timings exclude session startup, model reasoning and agent orchestration. Results can vary by app and machine. [View individual action trials](benchmarks/actions.csv).
+
+### Window inspection
+
+| Operation | Ycomputer use v0.2.1 | Codex Computer Use (earlier run) |
+|---|---:|---:|
+| List windows | 1.84 ms | 16.48 ms |
+| Read accessibility tree | 22.05 ms | 34.00 ms |
+| Capture window | 16.29 ms | 67.84 ms |
+
+The Codex measurements here come from the earlier v0.2.0 benchmark session. Screenshot bounds and encoding differed slightly. Medians exclude one warmup and cover seven trials for lists and trees and five for captures. [View individual inspection trials](benchmarks/observations.csv).
+
+### Published Claude Code results
+
+We did not run Claude Code locally. These studies used different tasks and timing methods, so they cannot establish a speed ratio against Ycomputer use.
+
+- [Lynx Tech, sections 4.6 and 5](https://blog.lynxflow.co/en/posts/claude-code-computer-use-four-schemes/) tested Claude Code with the third-party `windows-mcp` server. Its Windows Forms note task took 5,668 ms overall, including 561 ms for Save, 2,319 ms for typing and 1,196 ms and 1,385 ms for the initial and final UI snapshots. The note length was unspecified. Separate screenshot timings ranged from 252 to 324 ms.
+- [Vals AI, CUA-bench Game](https://www.vals.ai/content/best-computer-use-agents) reported an average of 14.71 seconds between actions for Opus 5.5 via Claude Code. That interval includes the agent's decision time during gameplay.
+
 ## Install in clients
 
 The PowerShell installer builds from source, copies the executable under `%LOCALAPPDATA%\ycomputer-use\bin` and registers it for the supported clients it finds. It backs up existing settings before changing them. **The installer enables desktop actions.** To keep read-only mode, use the manual configuration above.
@@ -62,6 +94,8 @@ For local HTTP, run `ycomputer-use.exe --transport http --read-only`. The endpoi
 | Sequences and observation | `batch`, `watch` |
 
 Use [the catalog](src/catalog.json) for argument names and defaults. Pixel coordinates refer to the latest screenshot. Window-specific clicks require a matching window screenshot. Watch collects a rolling buffer of sampled frames, returns numbered storyboards and estimates transitions and audio timing. Pass `stop=true` when finished.
+
+After input, the server waits briefly for window events to settle and checks whether the foreground app responds. The wait extends while the app is busy, up to a 150 ms budget. For a slower operation such as opening a file, use `wait_for` with the expected window, element or text before sending the next action. Later changes remain available through `get_events`.
 
 ## Verification and migration status
 

@@ -66,19 +66,9 @@ fn monitor(n: usize) -> Result<RECT> {
         .copied()
         .context("Unknown monitor")
 }
-pub fn capture(
-    d: &Desktop,
-    number: usize,
-    window: Option<&Window>,
-) -> Result<(View, DynamicImage)> {
-    let away = d.away();
-    ensure!(
-        !d.pause.get() && !d.cancel.load(std::sync::atomic::Ordering::Acquire),
-        "Paused or cancelled"
-    );
-    if !away {
-        d.check(false)?;
-    }
+/// Resolve the same bounds and scaling for screenshots and pointer validation.
+/// A pointer action needs this geometry, but no pixels from the screen.
+pub fn view_geometry(d: &Desktop, number: usize, window: Option<&Window>) -> Result<View> {
     let rect = match window {
         Some(win) => {
             ensure!(d.owns(win.h), "Window left desktop");
@@ -95,7 +85,7 @@ pub fn capture(
     let scale = (d.cfg.max_width as f64 / width as f64)
         .min(d.cfg.max_height as f64 / height as f64)
         .min(1.);
-    let view = View {
+    Ok(View {
         left: rect.left,
         top: rect.top,
         w: width,
@@ -103,7 +93,25 @@ pub fn capture(
         width: ((width as f64 * scale).round() as u32).max(1),
         height: ((height as f64 * scale).round() as u32).max(1),
         hwnd: window.map_or(0, |win| win.h as usize),
-    };
+    })
+}
+
+pub fn capture(
+    d: &Desktop,
+    number: usize,
+    window: Option<&Window>,
+) -> Result<(View, DynamicImage)> {
+    let away = d.away();
+    ensure!(
+        !d.pause.get() && !d.cancel.load(std::sync::atomic::Ordering::Acquire),
+        "Paused or cancelled"
+    );
+    if !away {
+        d.check(false)?;
+    }
+    let view = view_geometry(d, number, window)?;
+    let (width, height) = (view.w, view.h);
+    let (w, h) = (width as i32, height as i32);
     // Off-screen desktops have no display surface. Compose only verified agent windows.
     if away && window.is_none() {
         let mut canvas = DynamicImage::new_rgba8(width, height);
@@ -115,8 +123,8 @@ pub fn capture(
                 image::imageops::overlay(
                     &mut canvas,
                     &img,
-                    (win.rect.left - rect.left) as i64,
-                    (win.rect.top - rect.top) as i64,
+                    (win.rect.left - view.left) as i64,
+                    (win.rect.top - view.top) as i64,
                 );
             }
         }
@@ -134,7 +142,7 @@ pub fn capture(
         let ok = if let Some(win) = window {
             PrintWindow(win.h, dc, 2)
         } else {
-            BitBlt(dc, 0, 0, w, h, src, rect.left, rect.top, SRCCOPY)
+            BitBlt(dc, 0, 0, w, h, src, view.left, view.top, SRCCOPY)
         };
         if window.is_none() && shared("VirtualDesktopTaskbarFilter") {
             for hwnd in all() {
@@ -147,8 +155,8 @@ pub fn capture(
                     {
                         PatBlt(
                             dc,
-                            r.left - rect.left,
-                            r.top - rect.top,
+                            r.left - view.left,
+                            r.top - view.top,
                             r.right - r.left,
                             r.bottom - r.top,
                             BLACKNESS,
