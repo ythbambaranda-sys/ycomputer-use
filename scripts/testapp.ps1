@@ -1,4 +1,4 @@
-# Throwaway window used by selftest.py --interactive.
+# Temporary window for the interactive Rust integration test.
 # It holds no user data and writes what really happened to it (text, clicks, drags...) to a JSON file, so the test
 # compares against the app's own state instead of trusting what the MCP server reports.
 param(

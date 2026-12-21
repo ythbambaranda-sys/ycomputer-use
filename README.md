@@ -108,7 +108,7 @@ cargo test --release --locked --test server interactive_read_only -- --ignored
 
 The last command requires an unlocked interactive Windows session. It exercises screenshots, UI Automation, OCR and watching in memory. It also verifies that a click request is refused. The other tests cover protocol handling, cancellation, argument checks, keyboard shortcuts, image encoding, Windows pipes and HTTP authentication.
 
-The Rust port implements the 21 tool names. It has not been verified against every behavior of the [original Python server](README.python.md). The Python source, tests and development files remain available for comparison. The installer now targets Rust. The original Python installation instructions describe the older release.
+The Rust server implements all 21 tools. Full behavioral parity with the [original Python version](https://github.com/ythbambaranda-sys/ycomputer-use/tree/9c767c9) remains unverified. The original source, tests and installation instructions are available at that commit.
 
 Known differences include conservative taskbar blocking, exact OCR line matching for named clicks, simpler shell launching and event summaries, and a primary-monitor viewer. Watch uses a monitor or a specified window. It does not automatically locate the playing video or guarantee a frame rate. Motion, beat and transition values are estimates. Test write operations in a disposable session before relying on them.
 
