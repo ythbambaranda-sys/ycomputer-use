@@ -1,2 +1,6 @@
 * text=auto
 *.ps1 text eol=crlf
+
+# Count the Rust server and tests, excluding the standalone benchmark fixture.
+*.rs linguist-language=Rust
+benchmarks/ControlBench.cs linguist-detectable=false
